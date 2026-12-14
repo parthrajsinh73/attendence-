@@ -1,3 +1,6 @@
+# parthrajsinh
+
+
 # Daymark for Android
 
 Daymark is a Flutter Android app with Firebase sign-in and an in-app admin panel. The package name is `in.daymark.attendance`. Students open their daily timetable, mark attendance and track subject totals across semesters. Lecture reminders are a later stage.
@@ -143,8 +146,12 @@ Remove-Item Env:\GOOGLE_APPLICATION_CREDENTIALS
 - `functions/scripts/admin.js` is a local administrator tool excluded from function deployment.
 
 No Firebase project configuration, admin credentials or signing key is included. Live authentication and release signing still require setup.
-#   a t t e n d e n c e -  
- #   a t t e n d e n c e -  
- #   a t t e n d e n c e -  
- #   a t t e n d e n c e -  
+#   a t t e n d e n c e - 
+ 
+ #   a t t e n d e n c e - 
+ 
+ #   a t t e n d e n c e - 
+ 
+ #   a t t e n d e n c e - 
+ 
  
