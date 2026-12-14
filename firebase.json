@@ -1,0 +1,4 @@
+{
+  "functions": { "source": "functions", "runtime": "nodejs22", "ignore": ["node_modules", ".git", "*.log", ".env*", "scripts"] },
+  "firestore": { "rules": "firestore.rules" }
+}

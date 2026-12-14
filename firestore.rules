@@ -1,0 +1,127 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function currentProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function hasRole(role) {
+      return signedIn()
+        && request.auth.token.role == role
+        && currentProfile().role == role
+        && currentProfile().disabled == false;
+    }
+    function admin() {
+      return hasRole('admin');
+    }
+    match /users/{uid} {
+      // A signed-in user can observe suspension or role changes on their own profile.
+      allow get: if (signedIn() && request.auth.uid == uid) || admin();
+      allow list: if admin();
+      allow write: if false;
+    }
+    function member() {
+      return hasRole('student') || admin();
+    }
+    match /cycles/{cycleId} {
+      allow read: if member();
+      allow write: if false;
+    }
+    match /subjects/{subjectId} {
+      allow read: if member();
+      allow write: if false;
+    }
+    match /timetableSlots/{slotId} {
+      allow read: if member();
+      allow write: if false;
+    }
+    match /timetableExceptions/{exceptionId} {
+      allow read: if member();
+      allow write: if false;
+    }
+    function ownAttendance(data) {
+      return hasRole('student') && data.userId == request.auth.uid;
+    }
+    function validId(value) {
+      return value is string && value.matches('^[a-zA-Z0-9_-]{1,128}$');
+    }
+    function openCycle(cycleId) {
+      let cycle = get(/databases/$(database)/documents/cycles/$(cycleId)).data;
+      return cycle.startAt <= request.time && request.time < cycle.endExclusive;
+    }
+    function linkedSubject(data) {
+      return validId(data.cycleId) && validId(data.subjectId)
+        && openCycle(data.cycleId)
+        && get(/databases/$(database)/documents/subjects/$(data.subjectId)).data.cycleId == data.cycleId;
+    }
+    function validClassDay(data) {
+      let parts = data.date.split('-');
+      let day = timestamp.date(int(parts[0]), int(parts[1]), int(parts[2]));
+      let cycle = get(/databases/$(database)/documents/cycles/$(data.cycleId)).data;
+      let slot = get(/databases/$(database)/documents/timetableSlots/$(data.slotId)).data;
+      let holiday = data.cycleId + '_' + data.date + '_holiday';
+      let cancellation = data.cycleId + '_' + data.date + '_' + data.slotId;
+      // A date represents midnight in India. The epoch was a Thursday (ISO 4).
+      return day.year() == int(parts[0]) && day.month() == int(parts[1]) && day.day() == int(parts[2])
+        && day.toMillis() - 19800000 >= cycle.startAt.toMillis()
+        && day.toMillis() - 19800000 < cycle.endExclusive.toMillis()
+        && day.toMillis() - 19800000 <= request.time.toMillis()
+        && slot.cycleId == data.cycleId && slot.subjectId == data.subjectId
+        && slot.weekday == (((int(day.toMillis() / 86400000) + 3) % 7 + 7) % 7) + 1
+        && !exists(/databases/$(database)/documents/timetableExceptions/$(holiday))
+        && !exists(/databases/$(database)/documents/timetableExceptions/$(cancellation));
+    }
+    function validMark(key, data) {
+      return ownAttendance(data)
+        && data.keys().hasOnly(['userId', 'cycleId', 'subjectId', 'slotId', 'date', 'status', 'updatedAt'])
+        && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && validId(data.slotId)
+        && key == request.auth.uid + '_' + data.slotId + '_' + data.date
+        && data.status in ['present', 'absent', 'cancelled']
+        && data.updatedAt == request.time
+        && linkedSubject(data) && validClassDay(data);
+    }
+    function validAdjustment(data) {
+      return ownAttendance(data)
+        && data.keys().hasOnly(['userId', 'cycleId', 'subjectId', 'total', 'attended', 'createdAt', 'clientAt'])
+        && data.total is int && data.attended is int && data.total <= 999999999
+        && data.attended >= 0 && data.attended <= data.total
+        && data.clientAt is timestamp && data.createdAt == request.time
+        && linkedSubject(data);
+    }
+    match /attendanceRecords/{key} {
+      allow read: if admin() || ownAttendance(resource.data);
+      allow create: if validMark(key, request.resource.data);
+      allow update: if validMark(key, request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if ownAttendance(resource.data) && openCycle(resource.data.cycleId);
+    }
+    match /attendanceAdjustments/{editId} {
+      allow read: if admin() || ownAttendance(resource.data);
+      allow create: if validAdjustment(request.resource.data);
+      allow update, delete: if false;
+    }
+    function reminderOwner(uid) {
+      let data = request.resource.data;
+      let prefs = data.reminders;
+      return hasRole('student') && uid == request.auth.uid && data.userId == uid
+        && prefs.keys().hasOnly(['classes', 'evening', 'lead', 'minute'])
+        && prefs.classes is bool && prefs.evening is bool
+        && prefs.lead is int && prefs.lead >= 1 && prefs.lead <= 120
+        && prefs.minute is int && prefs.minute >= 1020 && prefs.minute < 1440;
+    }
+    match /notificationSettings/{uid} {
+      allow get: if admin() || (hasRole('student') && request.auth.uid == uid);
+      allow list: if admin();
+      allow create: if reminderOwner(uid) && request.resource.data.keys().hasOnly(['userId','reminders']);
+      allow update: if reminderOwner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reminders']);
+      allow delete: if false;
+    }
+    // Device tokens, catalog locks and mutations are server-only.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

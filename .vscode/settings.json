@@ -1,0 +1,12 @@
+{
+  "dart.flutterSdkPath": ".toolchain/flutter",
+  "dart.analysisExcludedFolders": [
+    ".toolchain"
+  ],
+  "files.watcherExclude": {
+    "**/.toolchain/**": true
+  },
+  "search.exclude": {
+    "**/.toolchain": true
+  }
+}

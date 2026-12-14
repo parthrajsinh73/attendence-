@@ -1,0 +1,11 @@
+{
+  "name": "daymark-rules-lint",
+  "private": true,
+  "scripts": {
+    "lint": "cd ../.. && eslint --config tools/rules/eslint.config.mjs firestore.rules"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "eslint": "^10.17.0"
+  }
+}
