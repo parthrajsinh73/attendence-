@@ -64,6 +64,48 @@ final attendanceProvider = Provider.autoDispose
       );
     });
 
+final _allMarks = StreamProvider.autoDispose
+    .family<SnapshotBatch<AttendanceRecord>, String>(
+      (ref, id) => ref.watch(attendanceRepositoryProvider).adminRecords(id),
+    );
+final _allEdits = StreamProvider.autoDispose
+    .family<SnapshotBatch<Adjustment>, String>(
+      (ref, id) => ref.watch(attendanceRepositoryProvider).adminAdjustments(id),
+    );
+
+typedef AdminSummary = ({AttendanceSummary summary, bool cached});
+final adminAttendanceProvider = Provider.autoDispose
+    .family<AsyncValue<AdminSummary>, Semester>((ref, cycle) {
+      final timetable = ref.watch(timetableProvider(cycle.id));
+      final marks = ref.watch(_allMarks(cycle.id));
+      final edits = ref.watch(_allEdits(cycle.id));
+      final today = ref.watch(todayProvider).value ?? campusToday();
+      for (final result in <AsyncValue<Object>>[timetable, marks, edits]) {
+        if (result.hasError) {
+          return AsyncError(result.error!, result.stackTrace!);
+        }
+      }
+      if (!timetable.hasValue || !marks.hasValue || !edits.hasValue) {
+        return const AsyncLoading();
+      }
+      return AsyncData((
+        summary: AttendanceSummary.group(
+          cycle,
+          timetable.requireValue,
+          today,
+          marks.requireValue,
+          edits.requireValue,
+        ),
+        cached: marks.requireValue.cached || edits.requireValue.cached,
+      ));
+    });
+
+void retryAdminAttendance(WidgetRef ref, String id) {
+  retryTimetable(ref, id);
+  ref.invalidate(_allMarks(id));
+  ref.invalidate(_allEdits(id));
+}
+
 void retryAttendance(WidgetRef ref, BookRequest request) {
   final key = _key(request);
   retryTimetable(ref, key.cycleId);

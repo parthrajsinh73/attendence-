@@ -275,10 +275,17 @@ class _TimetableState extends ConsumerState<AdminTimetable> {
                 Builder(
                   builder: (context) {
                     final subject = model.bySubject[slot.subjectId];
+                    final venue = slot.venueFor(subject);
                     final name = subject?.name ?? 'Subject unavailable';
                     return PanelRow(
                       title: slot.timeRange,
-                      detail: '$name\n${subject?.code ?? ''}',
+                      detail: [
+                        name,
+                        [
+                          if (subject != null) subject.code,
+                          if (venue.isNotEmpty) venue,
+                        ].join(' · '),
+                      ].join('\n'),
                       onTap: archived || subject == null
                           ? null
                           : () => _slot(cycle, model, slot),
@@ -325,7 +332,9 @@ class _TimetableState extends ConsumerState<AdminTimetable> {
                 title: subject.code,
                 detail: subject.name,
                 trailing: Text(
-                  '${model.assigned(subject.id!)} / ${subject.weeklyCount}',
+                  subject.weeklyCount == 0
+                      ? '${model.assigned(subject.id!)} / week'
+                      : '${model.assigned(subject.id!)} / ${subject.weeklyCount}',
                   style: theme.textTheme.titleMedium?.copyWith(
                     color: c.primary,
                   ),

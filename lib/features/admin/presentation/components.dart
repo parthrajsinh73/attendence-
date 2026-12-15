@@ -151,6 +151,7 @@ Widget field(
   int? minValue,
   int? maxValue,
 }) => TextFormField(
+  key: ValueKey(label),
   initialValue: initial,
   onChanged: changed,
   maxLength: max,

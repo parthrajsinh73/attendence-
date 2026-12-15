@@ -48,11 +48,12 @@ async function changeSlot(tx, cycle, data) {
   requireThat(!others.some(doc => doc.get('weekday') === weekday &&
     doc.get('startMinute') < endMinute && doc.get('endMinute') > startMinute),
     'Another session already uses this time.', 'already-exists');
-  requireThat(others.filter(doc => doc.get('subjectId') === subjectId).length < subject.get('weeklyCount'),
+  requireThat(subject.get('weeklyCount') === 0 || others.filter(doc => doc.get('subjectId') === subjectId).length < subject.get('weeklyCount'),
     'All weekly sessions are assigned. Increase the count in Subjects to add another.',
     'failed-precondition');
   tx.set(ref, {
     cycleId: cycle.id, subjectId, weekday, startMinute, endMinute,
+    venue: data.venue === undefined ? (previous?.get('venue') ?? '') : str(data.venue, 80, 'venue', false),
     version: previous ? previous.get('version') + 1 : 1,
     createdAt: previous ? previous.get('createdAt') : stamp(), updatedAt: stamp(),
   });

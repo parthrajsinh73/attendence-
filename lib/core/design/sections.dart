@@ -66,6 +66,34 @@ class LoadView<T> extends StatelessWidget {
   );
 }
 
+class DaymarkLabel extends StatelessWidget {
+  const DaymarkLabel({super.key, this.admin = false});
+  final bool admin;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Icon(
+          LucideIcons.calendarCheck,
+          color: theme.colorScheme.primary,
+          size: 19,
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            admin ? 'Daymark · Admin' : 'Daymark',
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class Heading extends StatelessWidget {
   const Heading(
     this.title, {

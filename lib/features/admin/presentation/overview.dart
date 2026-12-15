@@ -3,9 +3,12 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/backend.dart';
 import '../../../core/design/glass.dart';
 import '../../academics/domain/semester.dart';
 import '../../academics/presentation/catalog_providers.dart';
+import '../../attendance/presentation/attendance_providers.dart';
+import '../../attendance/presentation/attendance_summary_card.dart';
 import '../domain/admin_models.dart';
 import 'admin_providers.dart';
 import 'components.dart';
@@ -72,7 +75,7 @@ class OverviewPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final stats = ref.watch(overviewProvider);
+    final stats = useCloudFunctions ? ref.watch(overviewProvider) : null;
     final cycles = ref.watch(semestersProvider);
     final today = ref.watch(todayProvider).value ?? campusToday();
     final theme = Theme.of(context);
@@ -80,19 +83,16 @@ class OverviewPage extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Text(
-          'Daymark  /  Admin',
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: theme.colorScheme.primary,
-          ),
-        ),
+        const DaymarkLabel(admin: true),
         Heading(
           'Overview',
-          action: IconButton(
-            tooltip: 'Refresh totals',
-            icon: const Icon(LucideIcons.refreshCw),
-            onPressed: refresh,
-          ),
+          action: !useCloudFunctions
+              ? null
+              : IconButton(
+                  tooltip: 'Refresh totals',
+                  icon: const Icon(LucideIcons.refreshCw),
+                  onPressed: refresh,
+                ),
         ),
         LoadView(
           cycles,
@@ -101,97 +101,132 @@ class OverviewPage extends ConsumerWidget {
             final active = all
                 .where((s) => s.phase(today) == Phase.active)
                 .firstOrNull;
-            return PanelList([
-              PanelRow(
-                leading: LucideIcons.calendarDays,
-                title: active?.name ?? 'No active semester',
-                detail: active == null
-                    ? 'Open semester planning'
-                    : 'Active through ${shortDate(active.end)}',
-                onTap: () => context.go(
-                  active == null
-                      ? '/admin/semesters'
-                      : '/admin/semesters/${active.id}',
-                ),
-              ),
-            ]);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PanelList([
+                  PanelRow(
+                    leading: LucideIcons.calendarDays,
+                    title: active?.name ?? 'No active semester',
+                    detail: active == null
+                        ? 'Open semester planning'
+                        : active.openEnded
+                        ? 'Active · End date pending'
+                        : 'Active through ${shortDate(active.end)}',
+                    onTap: () => context.go(
+                      active == null
+                          ? '/admin/semesters'
+                          : '/admin/semesters/${active.id}',
+                    ),
+                  ),
+                ]),
+                if (active != null) ...[
+                  const SizedBox(height: 14),
+                  Consumer(
+                    builder: (context, ref, _) => LoadView(
+                      ref.watch(adminAttendanceProvider(active)),
+                      retry: () => retryAdminAttendance(ref, active.id),
+                      builder: (data) => AttendanceSummaryCard(
+                        key: ValueKey(active.id),
+                        summary: data.summary,
+                        group: true,
+                        cached: data.cached,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            );
           },
         ),
         const SizedBox(height: 16),
-        GlassButton(
-          label: 'New announcement',
-          primary: true,
-          icon: LucideIcons.megaphone,
-          onPressed: () => _compose(context, ref),
-        ),
-        const SectionTitle('Firebase'),
-        LoadView(
-          stats,
-          retry: refresh,
-          builder: (value) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              GlassCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('Authentication', style: theme.textTheme.labelLarge),
-                    const SizedBox(height: 10),
-                    Text(
-                      '${value.total} accounts',
-                      style: theme.textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -.8,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${value.admins} active admins  ·  ${value.disabled} disabled accounts',
-                    ),
-                    const SizedBox(height: 18),
-                    GlassButton(
-                      label: 'Manage people',
-                      icon: LucideIcons.users,
-                      onPressed: () => context.go('/admin/people'),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              GlassCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('Firestore', style: theme.textTheme.labelLarge),
-                    const SizedBox(height: 10),
-                    Text(
-                      '${value.documents} documents',
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    for (final item in value.counts.entries)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(_collections[item.key] ?? item.key),
-                            ),
-                            Text(
-                              '${item.value}',
-                              style: theme.textTheme.titleSmall,
-                            ),
-                          ],
+        if (stats == null) ...[
+          GlassButton(
+            label: 'Manage semesters',
+            icon: LucideIcons.bookOpen,
+            primary: true,
+            onPressed: () => context.go('/admin/semesters'),
+          ),
+          const SectionTitle('Planning'),
+          const Text(
+            'Start with your semester name and start date. Add subjects and weekly classes as your timetable becomes available.',
+          ),
+        ] else ...[
+          GlassButton(
+            label: 'New announcement',
+            primary: true,
+            icon: LucideIcons.megaphone,
+            onPressed: () => _compose(context, ref),
+          ),
+          const SectionTitle('Firebase'),
+          LoadView(
+            stats,
+            retry: refresh,
+            builder: (value) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                GlassCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('Authentication', style: theme.textTheme.labelLarge),
+                      const SizedBox(height: 10),
+                      Text(
+                        '${value.total} accounts',
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -.8,
                         ),
                       ),
-                  ],
+                      const SizedBox(height: 6),
+                      Text(
+                        '${value.admins} active admins  ·  ${value.disabled} disabled accounts',
+                      ),
+                      const SizedBox(height: 18),
+                      GlassButton(
+                        label: 'Manage people',
+                        icon: LucideIcons.users,
+                        onPressed: () => context.go('/admin/people'),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 16),
+                GlassCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('Firestore', style: theme.textTheme.labelLarge),
+                      const SizedBox(height: 10),
+                      Text(
+                        '${value.documents} documents',
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      for (final item in value.counts.entries)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(_collections[item.key] ?? item.key),
+                              ),
+                              Text(
+                                '${item.value}',
+                                style: theme.textTheme.titleSmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

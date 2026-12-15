@@ -18,7 +18,7 @@ ThemeData daymarkTheme(Brightness brightness) {
         onPrimary: dark ? _lightInk : Colors.white,
         surface: surface,
         onSurface: ink,
-        onSurfaceVariant: ink.withValues(alpha: .76),
+        onSurfaceVariant: ink.withValues(alpha: .80),
       );
   final base = ThemeData(colorScheme: colors, fontFamily: 'Roboto');
   final field = OutlineInputBorder(
@@ -27,7 +27,40 @@ ThemeData daymarkTheme(Brightness brightness) {
   );
   return base.copyWith(
     scaffoldBackgroundColor: surface,
-    textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
+    textTheme: base.textTheme
+        .apply(bodyColor: ink, displayColor: ink)
+        .copyWith(
+          headlineLarge: base.textTheme.headlineLarge?.copyWith(
+            color: ink,
+            fontSize: 34,
+            height: 1.14,
+            letterSpacing: -1,
+            fontWeight: FontWeight.w600,
+          ),
+          titleMedium: base.textTheme.titleMedium?.copyWith(
+            color: ink,
+            height: 1.32,
+            letterSpacing: -.2,
+            fontWeight: FontWeight.w600,
+          ),
+          bodyMedium: base.textTheme.bodyMedium?.copyWith(
+            color: ink,
+            height: 1.45,
+            letterSpacing: 0,
+          ),
+        ),
+    dividerTheme: DividerThemeData(
+      color: ink.withValues(alpha: .12),
+      thickness: 1,
+    ),
+    iconTheme: IconThemeData(size: 21, color: ink),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      elevation: 0,
+      backgroundColor: ink,
+      contentTextStyle: base.textTheme.bodyMedium?.copyWith(color: surface),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
       fillColor: colors.surface.withValues(alpha: .58),
@@ -42,24 +75,60 @@ ThemeData daymarkTheme(Brightness brightness) {
   );
 }
 
+class GlassBackground extends StatelessWidget {
+  const GlassBackground({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final dark = c.brightness == Brightness.dark;
+    // Feathered washes are static. Only the clipped panels sample the backdrop.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(.94, -.84),
+                radius: 1.12,
+                colors: [
+                  Color.alphaBlend(
+                    c.primary.withValues(alpha: dark ? .13 : .22),
+                    c.surface,
+                  ),
+                  c.surface,
+                ],
+              ),
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(-1.1, .58),
+                  radius: 1.04,
+                  colors: [
+                    c.primary.withValues(alpha: dark ? .095 : .125),
+                    c.primary.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
 class GlassPage extends StatelessWidget {
   const GlassPage({super.key, required this.child});
   final Widget child;
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
     return Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(.8, -.76),
-            radius: 1.24,
-            colors: [
-              Color.alphaBlend(c.primary.withValues(alpha: .18), c.surface),
-              c.surface,
-            ],
-          ),
-        ),
+      body: GlassBackground(
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -83,6 +152,7 @@ class GlassCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(22),
   });
   final EdgeInsetsGeometry padding;
+  static final _frost = ImageFilter.blur(sigmaX: 12, sigmaY: 12);
   final Widget child;
 
   @override
@@ -91,24 +161,35 @@ class GlassCard extends StatelessWidget {
     final radius = BorderRadius.circular(28);
     return ClipRRect(
       borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+      child: BackdropFilter.grouped(
+        filter: _frost,
         child: Container(
           padding: padding,
           decoration: BoxDecoration(
             borderRadius: radius,
             border: Border.all(
-              color: Colors.white.withValues(alpha: dark ? .16 : .9),
+              color: Colors.white.withValues(alpha: dark ? .19 : .86),
             ),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
+              stops: const [0, .09, .62, 1],
               colors: dark
-                  ? const [Color(0x20ffffff), Color(0x0affffff)]
-                  : const [Color(0xddffffff), Color(0x72ffffff)],
+                  ? const [
+                      Color(0x1fffffff),
+                      Color(0x19ffffff),
+                      Color(0x09ffffff),
+                      Color(0x11ffffff),
+                    ]
+                  : const [
+                      Color(0xf4ffffff),
+                      Color(0xd8ffffff),
+                      Color(0x83ffffff),
+                      Color(0xadffffff),
+                    ],
             ),
           ),
-          child: child,
+          child: Material(type: MaterialType.transparency, child: child),
         ),
       ),
     );
@@ -149,7 +230,12 @@ class GlassButton extends StatelessWidget {
               ? c.primary
               : c.surface.withValues(alpha: .56),
           foregroundColor: fg,
-          disabledForegroundColor: fg.withValues(alpha: .72),
+          disabledBackgroundColor: busy && primary
+              ? c.primary
+              : c.onSurface.withValues(alpha: .06),
+          disabledForegroundColor: busy
+              ? fg
+              : c.onSurface.withValues(alpha: .56),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
             side: BorderSide(

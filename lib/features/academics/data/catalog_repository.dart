@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import '../../../core/backend.dart';
+import 'spark_schedule_writer.dart';
 import '../domain/semester.dart';
 
 class CatalogRepository {
@@ -28,6 +30,7 @@ class CatalogRepository {
       );
 
   Future<void> _mutate(String action, Map<String, dynamic> data) async {
+    if (!useCloudFunctions) return SparkScheduleWriter(_db).write(action, data);
     await _functions.httpsCallable('manageCatalog').call({
       'action': action,
       ...data,

@@ -105,8 +105,8 @@ async function changeSubject(data) {
       const code = str(data.code, 20, 'subject code').toUpperCase();
       const type = data.type;
       requireThat(['lecture', 'lab'].includes(type), 'Choose lecture or lab.');
-      const weeklyCount = number(data.weeklyCount, 1, 99, 'Weekly count');
-      if (existing.exists && weeklyCount < existing.get('weeklyCount')) {
+      const weeklyCount = number(data.weeklyCount, 0, 99, 'Weekly count');
+      if (existing.exists && weeklyCount > 0) {
         const slots = await tx.get(db.collection('timetableSlots').where('subjectId', '==', ref.id));
         requireThat(slots.size <= weeklyCount, 'Remove excess weekly slots before lowering this count.',
           'failed-precondition');
@@ -116,6 +116,7 @@ async function changeSubject(data) {
       requireThat(!others.docs.some(d => d.id !== ref.id && d.get('code') === code),
         'That code is already in use this semester.', 'already-exists');
       tx.set(ref, {cycleId: cycleRef.id, code, name, type, weeklyCount, minimum,
+        ...(data.venue === undefined ? {} : {venue: str(data.venue, 80, 'venue', false)}),
         updatedAt: stamp(), ...(!existing.exists && {createdAt: stamp()})}, {merge: true});
     }
     tx.update(cycleRef, {updatedAt: stamp()});

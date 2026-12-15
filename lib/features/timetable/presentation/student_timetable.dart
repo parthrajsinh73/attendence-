@@ -11,6 +11,7 @@ import '../../auth/presentation/account_page.dart';
 import '../../academics/domain/semester.dart';
 import '../../academics/presentation/catalog_providers.dart';
 import '../../attendance/presentation/attendance_explorer.dart';
+import '../../attendance/presentation/attendance_summary_card.dart';
 import '../../attendance/presentation/attendance_providers.dart';
 import '../../attendance/presentation/daily_marks.dart';
 import '../../attendance/presentation/subject_totals.dart';
@@ -87,17 +88,10 @@ class _StudentTimetableState extends ConsumerState<StudentTimetable> {
     final today = ref.watch(todayProvider).value ?? campusToday();
     final day = _selected ?? today;
     final semesters = ref.watch(semestersProvider);
-    final theme = Theme.of(context);
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Text(
-          'Daymark',
-          style: theme.textTheme.titleMedium?.copyWith(
-            color: theme.colorScheme.primary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        const DaymarkLabel(),
         Heading(
           day == today ? 'Today' : weekdayNames[day.weekday - 1],
           action: day == today
@@ -197,6 +191,12 @@ class _DailySchedule extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SyncLine(book: book),
+            const SizedBox(height: 14),
+            AttendanceSummaryCard(
+              key: ValueKey((request.uid, book.cycle.id)),
+              summary: book.summary,
+              compact: true,
+            ),
             DailyMarks(request: request, book: book, day: day),
             SectionTitle('Attendance · ${book.cycle.name}'),
             SubjectTotals(request: request, book: book),

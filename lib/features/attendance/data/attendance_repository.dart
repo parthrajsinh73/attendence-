@@ -19,13 +19,14 @@ class AttendanceRepository {
 
   Stream<SnapshotBatch<T>> _watch<T>(
     String collection,
-    AttendanceKey key,
+    String cycleId,
+    String? uid,
     T Function(QueryDocumentSnapshot<Map<String, dynamic>>) decode,
   ) {
-    return _db
+    final query = _db
         .collection(collection)
-        .where('userId', isEqualTo: key.uid)
-        .where('cycleId', isEqualTo: key.cycleId)
+        .where('cycleId', isEqualTo: cycleId);
+    return (uid == null ? query : query.where('userId', isEqualTo: uid))
         .snapshots(includeMetadataChanges: true)
         .map(
           (result) => SnapshotBatch(
@@ -36,14 +37,26 @@ class AttendanceRepository {
         );
   }
 
-  Stream<SnapshotBatch<AttendanceRecord>> records(AttendanceKey key) => _watch(
+  Stream<SnapshotBatch<AttendanceRecord>> records(AttendanceKey key) =>
+      _records(key.cycleId, key.uid);
+  Stream<SnapshotBatch<AttendanceRecord>> adminRecords(String cycleId) =>
+      _records(cycleId, null);
+  Stream<SnapshotBatch<AttendanceRecord>> _records(
+    String cycleId,
+    String? uid,
+  ) => _watch(
     'attendanceRecords',
-    key,
+    cycleId,
+    uid,
     (doc) => AttendanceRecord.fromMap(doc.data()),
   );
 
   Stream<SnapshotBatch<Adjustment>> adjustments(AttendanceKey key) =>
-      _watch('attendanceAdjustments', key, (doc) {
+      _adjustments(key.cycleId, key.uid);
+  Stream<SnapshotBatch<Adjustment>> adminAdjustments(String cycleId) =>
+      _adjustments(cycleId, null);
+  Stream<SnapshotBatch<Adjustment>> _adjustments(String cycleId, String? uid) =>
+      _watch('attendanceAdjustments', cycleId, uid, (doc) {
         final data = doc.data();
         final committed = data['createdAt'] as Timestamp?;
         final local = data['clientAt'] as Timestamp;

@@ -90,8 +90,49 @@ class DailyMarks extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionTitle(
-          '${weekdayNames[day.weekday - 1].substring(0, 3)}, ${shortDate(day)} · $caption',
+        Padding(
+          padding: const EdgeInsets.only(top: 24, bottom: 12),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 6,
+            children: [
+              Text(
+                '${weekdayNames[day.weekday - 1].substring(0, 3)}, ${shortDate(day)}',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              Semantics(
+                liveRegion: true,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!future && count > 0) ...[
+                      SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(
+                          value: marked / count,
+                          strokeWidth: 2.5,
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.primary.withValues(alpha: .14),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        caption,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
         if (archived || future && count > 0)
           Padding(
@@ -101,6 +142,16 @@ class DailyMarks extends ConsumerWidget {
                   ? 'Archived semester · Read-only'
                   : 'Attendance opens on the day of class.',
               style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+        if (editable && count > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Tap a selected mark again to clear it.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         DayList(
@@ -154,27 +205,21 @@ class _Choices extends StatelessWidget {
                     child: Semantics(
                       selected: status == current,
                       label: subject,
+                      hint: status == current
+                          ? 'Tap again to clear mark'
+                          : null,
                       child: GlassButton(
                         compact: true,
                         primary: status == current,
                         label: status.label,
                         onPressed: () {
-                          if (status != current) onChange(status);
+                          onChange(status == current ? null : status);
                         },
                       ),
                     ),
                   ),
               ],
             ),
-            if (current != null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () => onChange(null),
-                  icon: const Icon(LucideIcons.undo, size: 15),
-                  label: const Text('Clear mark'),
-                ),
-              ),
           ],
         );
       },

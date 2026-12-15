@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
+import '../../../core/backend.dart';
+import '../../academics/data/spark_schedule_writer.dart';
 import '../../academics/domain/semester.dart';
 import '../domain/timetable.dart';
 
@@ -32,6 +34,11 @@ class TimetableRepository {
     String cycleId,
     Map<String, Object?> input,
   ) async {
+    if (!useCloudFunctions) {
+      return SparkScheduleWriter(
+        db,
+      ).write(action, {'cycleId': cycleId, ...input});
+    }
     await functions.httpsCallable('manageTimetable').call({
       'action': action,
       'cycleId': cycleId,
@@ -44,6 +51,7 @@ class TimetableRepository {
     WeeklySlot? previous,
     required String subjectId,
     required int weekday,
+    required String venue,
     required int start,
     required int end,
   }) => _write('saveSlot', cycleId, {
@@ -53,6 +61,7 @@ class TimetableRepository {
     'weekday': weekday,
     'startMinute': start,
     'endMinute': end,
+    'venue': venue.trim(),
   });
 
   Future<void> deleteSlot(WeeklySlot slot) => _write(

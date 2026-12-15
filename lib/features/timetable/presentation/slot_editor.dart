@@ -15,8 +15,9 @@ Future<int?> editSlot(
   WeeklySlot? previous,
 }) async {
   var weekday = previous?.weekday ?? selected;
+  var venue = previous?.venue ?? '';
   final preferred = model.subjects
-      .where((s) => model.assigned(s.id!) < s.weeklyCount)
+      .where((s) => s.weeklyCount == 0 || model.assigned(s.id!) < s.weeklyCount)
       .firstOrNull;
   var subjectId =
       previous?.subjectId ?? preferred?.id ?? model.subjects.first.id!;
@@ -78,7 +79,9 @@ Future<int?> editSlot(
         ),
         if (subject != null)
           Text(
-            '$count of ${subject.weeklyCount} weekly sessions currently assigned',
+            subject.weeklyCount == 0
+                ? '$count scheduled per week'
+                : '$count of ${subject.weeklyCount} weekly sessions currently assigned',
           ),
         DropdownButtonFormField<int>(
           initialValue: weekday,
@@ -92,6 +95,25 @@ Future<int?> editSlot(
           onChanged: (value) {
             if (value != null) change(() => weekday = value);
           },
+        ),
+        TextFormField(
+          key: const ValueKey('venue'),
+          initialValue: venue,
+          maxLength: Subject.maxVenueLength,
+          textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.done,
+          onChanged: (value) => venue = value,
+          decoration: InputDecoration(
+            labelText: 'Venue for this class',
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            hintText: subject?.venue.isNotEmpty == true
+                ? subject!.venue
+                : 'Block B, Room 204',
+            helperText: 'Leave blank to use the subject classroom.',
+            helperMaxLines: 2,
+            prefixIcon: const Icon(LucideIcons.mapPin, size: 19),
+            counterText: '',
+          ),
         ),
         PanelList([
           PanelRow(
@@ -124,8 +146,9 @@ Future<int?> editSlot(
         );
       }
       final subject = model.bySubject[subjectId]!;
-      if (others.where((slot) => slot.subjectId == subjectId).length >=
-          subject.weeklyCount) {
+      if (subject.weeklyCount > 0 &&
+          others.where((slot) => slot.subjectId == subjectId).length >=
+              subject.weeklyCount) {
         throw StateError(
           'All weekly sessions are assigned. Increase the weekly count in Subjects first.',
         );
@@ -135,6 +158,7 @@ Future<int?> editSlot(
         previous: previous,
         subjectId: subjectId,
         weekday: weekday,
+        venue: venue,
         start: start,
         end: end,
       );

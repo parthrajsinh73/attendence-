@@ -6,6 +6,8 @@
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
-    "eslint": "^10.17.0"
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "eslint": "^10.17.0",
+    "firebase": "^12.19.0"
   }
 }

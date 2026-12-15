@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'glass.dart';
 import 'glass_nav_bar.dart';
 
 class ShellFrame extends StatelessWidget {
@@ -15,19 +16,8 @@ class ShellFrame extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
     return Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(.9, -.94),
-            radius: 1.25,
-            colors: [
-              Color.alphaBlend(c.primary.withValues(alpha: .15), c.surface),
-              c.surface,
-            ],
-          ),
-        ),
+      body: GlassBackground(
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -37,10 +27,15 @@ class ShellFrame extends StatelessWidget {
                 children: [
                   Expanded(
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
                       switchInCurve: Curves.easeOut,
                       switchOutCurve: Curves.easeIn,
-                      child: child,
+                      child: BackdropGroup(
+                        key: ValueKey((child.runtimeType, child.key)),
+                        child: child,
+                      ),
                     ),
                   ),
                   if (MediaQuery.viewInsetsOf(context).bottom == 0)

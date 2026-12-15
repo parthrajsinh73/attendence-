@@ -9,7 +9,7 @@ service cloud.firestore {
     }
     function hasRole(role) {
       return signedIn()
-        && request.auth.token.role == role
+        && request.auth.token.get('role', 'student') == role
         && currentProfile().role == role
         && currentProfile().disabled == false;
     }
@@ -20,26 +20,97 @@ service cloud.firestore {
       // A signed-in user can observe suspension or role changes on their own profile.
       allow get: if (signedIn() && request.auth.uid == uid) || admin();
       allow list: if admin();
-      allow write: if false;
+      // Spark first sign-in. Never accept a client-selected role or profile update.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.auth.token.get('role', 'student') == 'student'
+        && request.resource.data.keys().hasOnly(['role', 'disabled', 'email', 'displayName', 'createdAt'])
+        && request.resource.data.role == 'student'
+        && request.resource.data.disabled == false
+        && request.auth.token.email is string
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 128
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
     }
     function member() {
       return hasRole('student') || admin();
     }
+    // A schedule write and its shared revision must commit together.
+    function editor() {
+      return admin() && getAfter(/databases/$(database)/documents/catalogState/cycles).data.changedAt == request.time;
+    }
+    match /catalogState/cycles {
+      allow get: if admin();
+      allow create, update: if admin() && request.resource.data.keys().hasOnly(['changedAt'])
+        && request.resource.data.changedAt == request.time;
+    }
+    function editableCycle(id) {
+      return get(/databases/$(database)/documents/cycles/$(id)).data.endExclusive > request.time;
+    }
+    function validCycle(d) {
+      return d.keys().hasOnly(['name','startDate','endDate','startAt','endExclusive','createdAt','updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.startDate is string && d.endDate is string && d.startDate <= d.endDate
+        && d.startAt is timestamp && d.endExclusive is timestamp
+        && d.startAt < d.endExclusive && d.endExclusive > request.time
+        && d.updatedAt == request.time;
+    }
     match /cycles/{cycleId} {
       allow read: if member();
-      allow write: if false;
+      allow create: if editor() && validCycle(request.resource.data);
+      allow update: if editor() && resource.data.endExclusive > request.time
+        && (resource.data.startAt > request.time || request.resource.data.startAt <= resource.data.startAt)
+        && validCycle(request.resource.data);
+      allow delete: if editor() && resource.data.startAt > request.time;
+    }
+    function canSaveItem(d) {
+      return editor() && editableCycle(d.cycleId) && d.updatedAt == request.time
+        && (resource == null || resource.data.cycleId == d.cycleId);
+    }
+    function validSubject(d) {
+      return d.keys().hasOnly(['cycleId','code','name','type','weeklyCount','minimum','venue','createdAt','updatedAt'])
+        && d.get('venue', '') is string && d.get('venue', '').size() <= 80
+        && d.code is string && d.code.size() > 0 && d.code.size() <= 20
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 90
+        && d.type in ['lecture','lab'] && d.weeklyCount is int && d.weeklyCount >= 0 && d.weeklyCount <= 99
+        && d.minimum is int && d.minimum >= 0 && d.minimum <= 100;
     }
     match /subjects/{subjectId} {
       allow read: if member();
-      allow write: if false;
+      allow create, update: if canSaveItem(request.resource.data) && validSubject(request.resource.data);
+      allow delete: if editor() && editableCycle(resource.data.cycleId);
+    }
+    function validVersion(d) {
+      return d.version is int && d.version == (resource == null ? 1 : resource.data.version + 1);
+    }
+    function validSlot(d) {
+      return d.keys().hasOnly(['cycleId','subjectId','weekday','startMinute','endMinute','venue','version','createdAt','updatedAt'])
+        && d.get('venue', '') is string && d.get('venue', '').size() <= 80
+        && validVersion(d) && d.weekday is int && d.weekday >= 1 && d.weekday <= 7
+        && d.startMinute is int && d.endMinute is int && d.startMinute >= 0
+        && d.startMinute < d.endMinute && d.endMinute < 1440
+        && get(/databases/$(database)/documents/subjects/$(d.subjectId)).data.cycleId == d.cycleId;
     }
     match /timetableSlots/{slotId} {
       allow read: if member();
-      allow write: if false;
+      allow create, update: if canSaveItem(request.resource.data) && validSlot(request.resource.data);
+      allow delete: if editor() && editableCycle(resource.data.cycleId);
+    }
+    function validException(key,d) {
+      let cycle = get(/databases/$(database)/documents/cycles/$(d.cycleId)).data;
+      return d.keys().hasOnly(['cycleId','date','slotId','kind','reason','version','updatedAt'])
+        && validVersion(d) && d.reason is string && d.reason.size() <= 100
+        && d.date is string && d.date >= cycle.startDate && d.date <= cycle.endDate
+        && key == d.cycleId + '_' + d.date + '_' + (d.slotId == null ? 'holiday' : d.slotId)
+        && ((d.kind == 'holiday' && d.slotId == null && d.reason.size() > 0)
+          || (d.kind == 'cancellation' && d.slotId is string
+            && get(/databases/$(database)/documents/timetableSlots/$(d.slotId)).data.cycleId == d.cycleId));
     }
     match /timetableExceptions/{exceptionId} {
       allow read: if member();
-      allow write: if false;
+      allow create, update: if canSaveItem(request.resource.data) && validException(exceptionId,request.resource.data);
+      allow delete: if editor() && editableCycle(resource.data.cycleId);
     }
     function ownAttendance(data) {
       return hasRole('student') && data.userId == request.auth.uid;
@@ -119,7 +190,7 @@ service cloud.firestore {
       allow update: if reminderOwner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reminders']);
       allow delete: if false;
     }
-    // Device tokens, catalog locks and mutations are server-only.
+    // Other collections, including device tokens, remain server-only.
     match /{document=**} {
       allow read, write: if false;
     }

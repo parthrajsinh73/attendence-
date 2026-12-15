@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/backend.dart';
 import '../features/admin/presentation/admin_shell.dart';
 import '../features/announcements/presentation/announcement_widgets.dart';
 import '../features/timetable/presentation/student_timetable.dart';
@@ -84,12 +85,14 @@ class _RoleShell extends ConsumerWidget {
     if (auth is! AsyncData || session == null || session.role != role) {
       return const AccessPage();
     }
-    return AnnouncementBinding(
+    final shell = role == Role.admin
+        ? AdminShell(session: session, location: location, cycleId: cycleId)
+        : StudentShell(session: session, location: location);
+    return KeyedSubtree(
       key: ValueKey(session.uid),
-      uid: session.uid,
-      child: role == Role.admin
-          ? AdminShell(session: session, location: location, cycleId: cycleId)
-          : StudentShell(session: session, location: location),
+      child: useCloudFunctions
+          ? AnnouncementBinding(uid: session.uid, child: shell)
+          : shell,
     );
   }
 }

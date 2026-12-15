@@ -49,6 +49,7 @@ app.*.map.json
 
 # Project-local tools, Firebase app configuration, and signing material
 /.toolchain/
+/google-services.json
 /android/app/google-services.json
 /android/key.properties
 *.keystore

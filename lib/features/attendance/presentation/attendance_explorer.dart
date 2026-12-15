@@ -8,6 +8,7 @@ import '../../academics/domain/semester.dart';
 import '../../academics/presentation/catalog_providers.dart';
 import '../../timetable/presentation/date_strip.dart';
 import 'attendance_providers.dart';
+import 'attendance_summary_card.dart';
 import 'daily_marks.dart';
 import 'month_grid.dart';
 import 'subject_totals.dart';
@@ -211,6 +212,11 @@ class _SemesterContent extends ConsumerWidget {
                 readOnly: readOnly,
               ),
             ] else ...[
+              AttendanceSummaryCard(
+                key: ValueKey((request.uid, book.cycle.id)),
+                summary: book.summary,
+              ),
+              const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Text(

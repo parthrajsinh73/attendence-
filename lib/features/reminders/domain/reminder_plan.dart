@@ -67,8 +67,11 @@ class ReminderPlan {
             key: lecture.occurrenceId,
             at: lecture.startsAtUtc.subtract(Duration(minutes: settings.lead)),
             title: lecture.subject.name,
-            body:
-                '${lecture.subject.code} · Starts at ${clockTime(lecture.slot.startMinute)} IST',
+            body: [
+              lecture.subject.code,
+              'Starts at ${clockTime(lecture.slot.startMinute)} IST',
+              if (lecture.venue.isNotEmpty) lecture.venue,
+            ].join(' · '),
             evening: false,
           ));
         }

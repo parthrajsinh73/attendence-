@@ -21,11 +21,15 @@ class WeeklySlot {
     required this.weekday,
     required this.startMinute,
     required this.endMinute,
+    this.venue = '',
     required this.version,
   });
 
   final String id, cycleId, subjectId;
   final int weekday, startMinute, endMinute, version;
+  final String venue;
+  String venueFor(Subject? subject) =>
+      venue.isEmpty ? (subject?.venue ?? '') : venue;
   String get timeRange => '${clockTime(startMinute)} – ${clockTime(endMinute)}';
 
   factory WeeklySlot.fromMap(String id, Map<String, dynamic> data) =>
@@ -36,6 +40,7 @@ class WeeklySlot {
         weekday: data['weekday'] as int,
         startMinute: data['startMinute'] as int,
         endMinute: data['endMinute'] as int,
+        venue: (data['venue'] as String? ?? '').trim(),
         version: data['version'] as int,
       );
 }
@@ -70,6 +75,7 @@ class Lecture {
   final Subject subject;
   final DateChange? cancellation;
   String get occurrenceId => '${slot.id}_${dayKey(day)}';
+  String get venue => slot.venueFor(subject);
   bool get cancelled => cancellation != null;
   DateTime get startsAtUtc =>
       day.add(Duration(minutes: slot.startMinute - 330));

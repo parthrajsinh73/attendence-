@@ -132,6 +132,32 @@ class _LectureRow extends StatelessWidget {
                       '${subject.code}  ·  ${subject.type == SubjectType.lab ? 'Lab' : 'Lecture'}',
                       style: t.textTheme.bodyMedium?.copyWith(color: muted),
                     ),
+                    if (lecture.venue.isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Icon(
+                              LucideIcons.mapPin,
+                              size: 15,
+                              color: muted,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              lecture.venue,
+                              semanticsLabel: 'Venue, ${lecture.venue}',
+                              style: t.textTheme.bodyMedium?.copyWith(
+                                color: muted,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     if (lecture.cancelled) ...[
                       const SizedBox(height: 8),
                       Text(

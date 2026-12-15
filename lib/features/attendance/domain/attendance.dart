@@ -186,6 +186,7 @@ class AttendanceBook {
   final DateTime today;
   final bool pending, cached;
   final _marks = <String, Mark>{};
+  late final summary = AttendanceSummary([this]);
   final totals = <String, SubjectAttendance>{};
   bool get active => cycle.phase(today) == Phase.active;
   bool canEdit(DateTime day) =>
@@ -200,5 +201,76 @@ class AttendanceBook {
     final count = classes.where((lecture) => markFor(lecture) != null).length;
     if (count == 0) return DayProgress.unmarked;
     return count == classes.length ? DayProgress.complete : DayProgress.partial;
+  }
+}
+
+// Counts are summed before division so every class has the same weight.
+class ClassCount {
+  const ClassCount([this.present = 0, this.total = 0]);
+  final int present, total;
+  int get absent => total - present;
+  double get fraction => total == 0 ? 0 : present / total;
+  String get label {
+    if (total == 0) return '—';
+    if (present * 100 % total == 0) return '${present * 100 ~/ total}%';
+    final rounded = (fraction * 100).toStringAsFixed(1);
+    if (rounded == '100.0') return '<100%';
+    if (rounded == '0.0') return '<0.1%';
+    return '$rounded%';
+  }
+
+  ClassCount operator +(ClassCount other) =>
+      ClassCount(present + other.present, total + other.total);
+}
+
+class AttendanceSummary {
+  AttendanceSummary(Iterable<AttendanceBook> books) {
+    for (final book in books) {
+      for (final s in book.totals.values) {
+        final count = ClassCount(s.attended, s.total);
+        overall += count;
+        final code = s.subject.code;
+        subjects[code] = (subjects[code] ?? const ClassCount()) + count;
+      }
+    }
+  }
+  ClassCount overall = const ClassCount();
+  final subjects = <String, ClassCount>{};
+
+  factory AttendanceSummary.group(
+    Semester cycle,
+    Timetable timetable,
+    DateTime today,
+    SnapshotBatch<AttendanceRecord> marks,
+    SnapshotBatch<Adjustment> edits,
+  ) {
+    final byStudent = <String, List<AttendanceRecord>>{};
+    final bases = <String, List<Adjustment>>{};
+    for (final mark in marks.items) {
+      if (mark.cycleId == cycle.id) (byStudent[mark.userId] ??= []).add(mark);
+    }
+    for (final edit in edits.items) {
+      if (edit.cycleId == cycle.id) (bases[edit.userId] ??= []).add(edit);
+    }
+    final ids = {...byStudent.keys, ...bases.keys};
+    return AttendanceSummary(
+      ids.map(
+        (uid) => AttendanceBook(
+          cycle,
+          timetable,
+          today,
+          SnapshotBatch(
+            byStudent[uid] ?? [],
+            cached: marks.cached,
+            pending: marks.pending,
+          ),
+          SnapshotBatch(
+            bases[uid] ?? [],
+            cached: edits.cached,
+            pending: edits.pending,
+          ),
+        ),
+      ),
+    );
   }
 }

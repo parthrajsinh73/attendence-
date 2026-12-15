@@ -19,6 +19,9 @@ class Semester {
   const Semester(this.id, this.name, this.start, this.end);
   final String id, name;
   final DateTime start, end;
+  // Keep a sortable upper bound for existing date filters and reminders.
+  static final openEnd = DateTime.utc(2199, 12, 31);
+  bool get openEnded => end == openEnd;
   Phase phase(DateTime today) => today.isAfter(end)
       ? Phase.archived
       : today.isBefore(start)
@@ -42,9 +45,11 @@ class Subject {
     required this.type,
     required this.weeklyCount,
     required this.minimum,
+    this.venue = '',
   });
   final String? id;
-  final String cycleId, name, code;
+  final String cycleId, name, code, venue;
+  static const maxVenueLength = 80;
   final SubjectType type;
   final int weeklyCount, minimum;
 
@@ -53,6 +58,7 @@ class Subject {
     cycleId: data['cycleId'] as String,
     name: data['name'] as String,
     code: data['code'] as String,
+    venue: (data['venue'] as String? ?? '').trim(),
     type: SubjectType.values.byName(data['type'] as String),
     weeklyCount: data['weeklyCount'] as int,
     minimum: data['minimum'] as int,
@@ -62,6 +68,7 @@ class Subject {
     'cycleId': cycleId,
     'name': name,
     'code': code,
+    'venue': venue.trim(),
     'type': type.name,
     'weeklyCount': weeklyCount,
     'minimum': minimum,

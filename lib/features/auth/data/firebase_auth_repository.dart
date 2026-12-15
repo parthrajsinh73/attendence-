@@ -3,6 +3,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import '../../../core/backend.dart';
 import '../domain/session.dart';
 
 class FirebaseAuthRepository implements AuthRepository {
@@ -31,9 +32,36 @@ class FirebaseAuthRepository implements AuthRepository {
     return switch (token.claims?['role']) {
       'admin' => Role.admin,
       'student' => Role.student,
-      null => null,
+      null => useCloudFunctions ? null : Role.student,
       _ => throw const AccessIssue('The account role needs review.'),
     };
+  }
+
+  Future<void> _createStudent(
+    String uid,
+    DocumentReference<Map<String, dynamic>> profile,
+  ) async {
+    final user = _current(uid);
+    final email = user.email;
+    if (email == null || email.isEmpty) {
+      throw const AccessIssue(
+        'Sign in with an account that has an email address.',
+      );
+    }
+    // A concurrent sign-in or admin update wins. Never overwrite a profile.
+    await db.runTransaction<void>((transaction) async {
+      final existing = await transaction.get(profile);
+      if (existing.exists) return;
+      _current(uid);
+      final name = user.displayName ?? '';
+      transaction.set(profile, {
+        'email': email,
+        'displayName': name.length <= 128 ? name : '',
+        'role': 'student',
+        'disabled': false,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    });
   }
 
   @override
@@ -53,7 +81,7 @@ class FirebaseAuthRepository implements AuthRepository {
       }
       role = Role.student;
     }
-    if (role == null) {
+    if (useCloudFunctions && role == null) {
       await functions.httpsCallable('ensureProfile').call();
       role = await _role(uid, refresh: true);
     }
@@ -62,10 +90,11 @@ class FirebaseAuthRepository implements AuthRepository {
       includeMetadataChanges: true,
     )) {
       var data = snapshot.data();
-      if (snapshot.metadata.isFromCache &&
-          (data == null ||
-              data['role'] != role?.name ||
-              data['disabled'] != false)) {
+      if ((repaired && data == null) ||
+          (snapshot.metadata.isFromCache &&
+              (data == null ||
+                  data['role'] != role?.name ||
+                  data['disabled'] != false))) {
         // Never wait indefinitely on an empty or outdated local profile.
         final fresh = await profile
             .get(const GetOptions(source: Source.server))
@@ -84,9 +113,22 @@ class FirebaseAuthRepository implements AuthRepository {
           throw const AccessIssue('Account setup could not finish.');
         }
         repaired = true;
-        await functions.httpsCallable('ensureProfile').call();
-        role = await _role(uid, refresh: true);
-        continue;
+        if (useCloudFunctions) {
+          await functions.httpsCallable('ensureProfile').call();
+          role = await _role(uid, refresh: true);
+        } else if (role == Role.student) {
+          await _createStudent(uid, profile);
+        } else {
+          throw const AccessIssue(
+            'Ask an administrator to restore your admin profile.',
+          );
+        }
+        data = (await profile.get(
+          const GetOptions(source: Source.server),
+        )).data();
+        if (data == null) {
+          throw const AccessIssue('Account setup could not finish.');
+        }
       }
       if (data['disabled'] != false) {
         throw const AccessIssue(
@@ -152,7 +194,7 @@ class FirebaseAuthRepository implements AuthRepository {
         ) ??
         false;
     final uid = auth.currentUser?.uid;
-    if (uid != null) {
+    if (useCloudFunctions && uid != null) {
       await _detach(uid);
     }
     await auth.signOut();

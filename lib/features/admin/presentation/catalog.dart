@@ -9,7 +9,9 @@ import '../../academics/presentation/catalog_providers.dart';
 import 'admin_providers.dart';
 import 'components.dart';
 
-String _range(Semester s) => '${shortDate(s.start)} – ${shortDate(s.end)}';
+String _range(Semester s) => s.openEnded
+    ? 'From ${shortDate(s.start)} · End date pending'
+    : '${shortDate(s.start)} – ${shortDate(s.end)}';
 String _phase(Phase phase) => switch (phase) {
   Phase.active => 'Active',
   Phase.upcoming => 'Upcoming',
@@ -25,14 +27,18 @@ Future<void> _editSemester(
   var name = original?.name ?? '';
   final today = campusToday();
   var start = original?.start ?? today;
-  var end = original?.end ?? today.add(const Duration(days: 119));
+  var end = original?.end ?? Semester.openEnd;
   final ok = await editPanel(
     context,
     title: original == null ? 'New semester' : 'Edit semester',
     save: 'Save semester',
     fields: (sheet, change) {
       Future<void> pick(bool first) async {
-        final current = first ? start : end;
+        final current = first
+            ? start
+            : end == Semester.openEnd
+            ? (start.isAfter(today) ? start : today)
+            : end;
         final chosen = await showDatePicker(
           context: sheet,
           helpText: first ? 'Start date' : 'Last day',
@@ -62,13 +68,20 @@ Future<void> _editSemester(
           ),
           PanelRow(
             title: 'Ends',
-            detail: shortDate(end),
+            detail: end == Semester.openEnd ? 'Set later' : shortDate(end),
             leading: LucideIcons.calendarCheck,
             onTap: () => pick(false),
           ),
         ]),
-        const Text(
-          'Includes both dates in India time. The semester becomes read-only the following day.',
+        if (end != Semester.openEnd)
+          TextButton(
+            onPressed: () => change(() => end = Semester.openEnd),
+            child: const Text('Clear end date'),
+          ),
+        Text(
+          end == Semester.openEnd
+              ? 'Leave the end date open until you know it. Edit this semester to set its last day.'
+              : 'The semester becomes read-only after its last day in India time.',
         ),
       ];
     },
@@ -91,8 +104,10 @@ Future<void> _editSubject(
   final repo = ref.read(catalogProvider);
   var name = subject?.name ?? '';
   var code = subject?.code ?? '';
+  var venue = subject?.venue ?? '';
   var type = subject?.type ?? SubjectType.lecture;
-  var weekly = (subject?.weeklyCount ?? 3).toString();
+  var automatic = (subject?.weeklyCount ?? 0) == 0;
+  var weekly = automatic ? '' : subject!.weeklyCount.toString();
   var minimum = (subject?.minimum ?? 75).toString();
   final ok = await editPanel(
     context,
@@ -118,14 +133,41 @@ Future<void> _editSubject(
         showSelectedIcon: false,
         onSelectionChanged: (values) => change(() => type = values.first),
       ),
-      field(
-        'Sessions per week',
-        weekly,
-        (v) => weekly = v,
-        minValue: 1,
-        maxValue: 99,
-        max: 2,
+      TextFormField(
+        key: const ValueKey('subjectVenue'),
+        initialValue: venue,
+        maxLength: Subject.maxVenueLength,
+        textCapitalization: TextCapitalization.words,
+        textInputAction: TextInputAction.next,
+        onChanged: (value) => venue = value,
+        decoration: const InputDecoration(
+          labelText: 'Classroom / venue',
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          hintText: 'Block B, Room 204',
+          prefixIcon: Icon(LucideIcons.mapPin, size: 19),
+          helperText: 'Optional. Used unless a weekly class has its own room.',
+          helperMaxLines: 3,
+          counterText: '',
+        ),
       ),
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        value: automatic,
+        onChanged: (v) => change(() => automatic = v),
+        title: const Text('Count from timetable'),
+        subtitle: const Text(
+          'No semester total needed. Attendance uses marked classes and any starting counts you enter.',
+        ),
+      ),
+      if (!automatic)
+        field(
+          'Sessions per week',
+          weekly,
+          (v) => weekly = v,
+          minValue: 1,
+          maxValue: 99,
+          max: 2,
+        ),
       field(
         'Minimum attendance (%)',
         minimum,
@@ -142,7 +184,8 @@ Future<void> _editSubject(
         name: name.trim(),
         code: code.trim().toUpperCase(),
         type: type,
-        weeklyCount: int.parse(weekly.trim()),
+        venue: venue.trim(),
+        weeklyCount: automatic ? 0 : int.parse(weekly.trim()),
         minimum: int.parse(minimum.trim()),
       ),
     ),
@@ -305,7 +348,8 @@ class _Details extends ConsumerWidget {
                       title: s.name,
                       detail:
                           '${s.code}  ·  ${s.type == SubjectType.lab ? 'Lab' : 'Lecture'}\n'
-                          '${s.weeklyCount} per week  ·  ${s.minimum}% minimum',
+                          '${s.weeklyCount == 0 ? 'From timetable' : '${s.weeklyCount} per week'}  ·  ${s.minimum}% minimum'
+                          '${s.venue.isEmpty ? '' : '\n${s.venue}'}',
                       onTap: archived
                           ? null
                           : () => _editSubject(context, ref, cycle, s),

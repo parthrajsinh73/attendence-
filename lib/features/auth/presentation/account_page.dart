@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/backend.dart';
 import '../../../core/design/glass.dart';
 import '../../announcements/presentation/announcement_widgets.dart';
 import '../domain/session.dart';
@@ -84,7 +85,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                       : 'Email verification pending',
                 ),
                 const SizedBox(height: 16),
-                AnnouncementToggle(uid: session.uid),
+                if (useCloudFunctions) AnnouncementToggle(uid: session.uid),
                 if (!isAdmin) ReminderControls(uid: session.uid),
                 if (_message.isNotEmpty)
                   Padding(
